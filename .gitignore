@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.local
+__pycache__/
+.pytest_cache/
+.venv/
+
+# Data never goes into Git. Real and restricted data (GNPC, GGSA) must stay off public repositories.
+backend/data/real/*
+backend/data/synthetic/*
+backend/data/documents/*
+backend/data/index/
+!backend/data/real/.gitkeep
+!backend/data/synthetic/.gitkeep
+!backend/data/documents/.gitkeep
