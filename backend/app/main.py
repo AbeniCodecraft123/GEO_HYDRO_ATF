@@ -63,6 +63,22 @@ LICENCE = {
 }
 
 
+# Colours follow common geological-map habits: granite pink, sediments sandy, mafic rocks green.
+LITHOLOGY_COLORS = {
+    "ultramafic": "#1f5f46",
+    "mafic": "#5f9e6e",
+    "granitoid": "#e29a9a",
+    "metasediment": "#b3a1c9",
+    "sediment": "#ecdca0",
+}
+GEOLOGY_POPUP = [
+    {"key": "ERA_SERIES", "label": "Unit"},
+    {"key": "GEO_TYPE", "label": "Description"},
+    {"key": "lithology", "label": "Rock class used"},
+    {"key": "lithology_confidence", "label": "Classification"},
+]
+
+
 def _describe(ds: Dataset) -> dict:
     s = ds.spec
     item = {
@@ -91,6 +107,14 @@ def _describe(ds: Dataset) -> dict:
             item["resolution"] = f"{len(ds.frame)} features"
             item["layerSpec"] = {"type": "geojson", "url": f"/layers/{s.id}/geojson", "geometry": s.geometry,
                                  "color": s.color, "attribution": "GeoHydro GH"}
+            if s.id == "geology" and "lithology" in ds.frame.columns:
+                item["layerSpec"]["colorBy"] = {"property": "lithology", "colors": LITHOLOGY_COLORS,
+                                                "fallback": "#cfd6db"}
+                item["layerSpec"]["popupFields"] = GEOLOGY_POPUP
+                conf = ds.frame["lithology_confidence"] if "lithology_confidence" in ds.frame.columns else None
+                if conf is not None and (conf == "review").any():
+                    item["layerSpec"]["note"] = (
+                        "Draft rock classification. Units marked 'review' need a geoscientist's sign-off.")
     elif ds.notes.get("error"):
         item["limitations"] += f" Could not load the supplied file: {ds.notes['error']}"
     if not ds.available:
@@ -123,7 +147,26 @@ def datasets(request: Request):
             "format": "Computed", "criterion": None,
             "limitations": "Counts how many of the five criteria have data in each cell. Pale means little or none: unknown, not low.",
             "layerSpec": {"type": "raster", "tiles": ["/layers/coverage/tiles/{z}/{x}/{y}.png"], "tileSize": 256,
-                          "maxzoom": 12, "attribution": "GeoHydro GH"},
+                          "maxzoom": 12, "attribution": "GeoHydro GH",
+                          "ramp": {"colors": ["#fafafa", "#c8d6e0", "#78a0be", "#2b6a8a", "#172230"],
+                                   "low": "No criteria", "high": "More criteria"}},
+        })
+        items.append({
+            "id": "prospectivity",
+            "name": "Relative prospectivity (screening, all Ghana)" + (" (synthetic test data)" if synth else ""),
+            "category": "Derived", "custodian": "Computed by the backend from the datasets above",
+            "status": "synthetic" if synth else "live", "resolution": "0.01 degree grid", "licence": "Derived",
+            "format": "Computed", "criterion": None,
+            "limitations": ("Ranks every cell against the rest of Ghana on the criteria that have data there, using the "
+                            "weights in the Assessment panel. It is a relative screening map built from indirect "
+                            "indicators. It does not detect hydrogen. Blank cells do not have enough data to be ranked: "
+                            "unknown, not low."),
+            "layerSpec": {"type": "raster", "tiles": ["/layers/prospectivity/tiles/{z}/{x}/{y}.png?weights={weights}"],
+                          "tileSize": 256, "maxzoom": 12, "attribution": "GeoHydro GH",
+                          "ramp": {"colors": ["#eef3f6", "#aac8d7", "#5a96b4", "#1e6487", "#0f3c5a"],
+                                   "low": "Lower", "high": "Higher"},
+                          "help": "Relative ranking, not hydrogen detection. Follows the weights in the Assessment panel. "
+                                  "Blank means not enough data."},
         })
     return {"datasets": items}
 
@@ -138,11 +181,32 @@ def layer_geojson(dataset_id: str, request: Request):
     return Response(ds.geojson, media_type="application/geo+json", headers={"Cache-Control": "public, max-age=300"})
 
 
+def _weights_from_query(raw: str | None) -> dict[str, float]:
+    """'20,20,20,20,20' in criterion order. Anything malformed falls back to equal weights."""
+    equal = {c: 20.0 for c in CRITERIA}
+    if not raw:
+        return equal
+    try:
+        vals = [float(v) for v in raw.split(",")]
+    except ValueError:
+        return equal
+    if len(vals) != len(CRITERIA) or any(v < 0 for v in vals):
+        return equal
+    return dict(zip(CRITERIA, vals))
+
+
 @app.get("/layers/{dataset_id}/tiles/{z}/{x}/{y}.png")
-def layer_tile(dataset_id: str, z: int, x: int, y: int, request: Request):
+def layer_tile(dataset_id: str, z: int, x: int, y: int, request: Request, weights: str | None = None):
     cache = request.app.state.tile_arrays
     if z < 0 or z > 14:
         raise HTTPException(404, "Zoom out of range.")
+    if dataset_id == "prospectivity":
+        scorer: Scorer = request.app.state.scorer
+        if not scorer.has_criteria():
+            raise HTTPException(404, "No prospectivity layer.")
+        arr = scorer.prospectivity_grid(_weights_from_query(weights))
+        png = tiles.render_tile(arr, z, x, y, (0.0, 1.0), "prospectivity")
+        return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=60"})
     if dataset_id not in cache:
         if dataset_id == "coverage":
             arr = request.app.state.scorer.coverage_count()

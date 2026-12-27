@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { API_BASE_URL, GHANA_BBOX, MAX_BOUNDS } from '../config.js'
+import { CRITERIA } from '../data/criteria.js'
 import { BASEMAPS, TERRAIN_TILES, buildBaseStyle } from '../map/basemaps.js'
 import {
   EMPTY_FC,
@@ -20,6 +21,11 @@ const AMBER = '#c98a00'
 
 const absolute = (url) => (url && url.startsWith('/') ? `${API_BASE_URL}${url}` : url)
 
+/** Layers whose tile URL contains {weights} are redrawn with the current criterion weights. */
+const withWeights = (url, weights) =>
+  url.replace('{weights}', CRITERIA.map((c) => Math.round(weights?.[c.id] ?? 0)).join(','))
+const tileUrls = (spec, weights) => spec.tiles.map((t) => absolute(withWeights(t, weights)))
+
 /** Paint property that controls "opacity" for each kind of layer we add. */
 const OPACITY_PROPS = {
   raster: ['raster-opacity'],
@@ -28,7 +34,15 @@ const OPACITY_PROPS = {
   circle: ['circle-opacity', 'circle-stroke-opacity'],
 }
 
-function addDatasetLayers(map, ds) {
+/** Data-driven fill colour, for example by rock class. Matching ignores upper/lower case. */
+function colorExpression({ property, colors, fallback }) {
+  const expr = ['match', ['downcase', ['to-string', ['get', property]]]]
+  for (const [value, color] of Object.entries(colors)) expr.push(value.toLowerCase(), color)
+  expr.push(fallback || '#cfd6db')
+  return expr
+}
+
+function addDatasetLayers(map, ds, weights) {
   const spec = ds.layerSpec
   const srcId = `ds-${ds.id}`
   const before = map.getLayer('aoi-fill') ? 'aoi-fill' : undefined
@@ -37,7 +51,7 @@ function addDatasetLayers(map, ds) {
   if (spec.type === 'raster') {
     map.addSource(srcId, {
       type: 'raster',
-      tiles: spec.tiles.map(absolute),
+      tiles: tileUrls(spec, weights),
       tileSize: spec.tileSize || 256,
       minzoom: spec.minzoom,
       maxzoom: spec.maxzoom,
@@ -65,7 +79,7 @@ function addDatasetLayers(map, ds) {
     const color = spec.color || '#2b6a8a'
     if (spec.geometry === 'polygon') {
       map.addLayer(
-        { id: `${srcId}-fill`, type: 'fill', source: srcId, ...sourceLayer, layout: { visibility: 'none' }, paint: { 'fill-color': color, 'fill-opacity': 0.5 } },
+        { id: `${srcId}-fill`, type: 'fill', source: srcId, ...sourceLayer, layout: { visibility: 'none' }, paint: { 'fill-color': spec.colorBy ? colorExpression(spec.colorBy) : color, 'fill-opacity': 0.5 } },
         before,
       )
       map.addLayer(
@@ -101,6 +115,33 @@ function applyLayerState(map, ids, visible, opacity) {
   }
 }
 
+/** Show the details of the clicked feature for layers that define popupFields. Text only, never HTML. */
+function showFeaturePopup(map, e, popupLayers) {
+  const ids = Object.keys(popupLayers).filter(
+    (id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none',
+  )
+  if (!ids.length) return
+  const feature = map.queryRenderedFeatures(e.point, { layers: ids })[0]
+  if (!feature) return
+  const rows = popupLayers[feature.layer.id]
+    .map(({ key, label }) => [label, feature.properties?.[key]])
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+  if (!rows.length) return
+
+  const body = document.createElement('div')
+  body.className = 'feature-popup'
+  for (const [label, value] of rows) {
+    const row = document.createElement('p')
+    const k = document.createElement('strong')
+    k.textContent = label
+    const v = document.createElement('span')
+    v.textContent = String(value)
+    row.append(k, v)
+    body.append(row)
+  }
+  new maplibregl.Popup({ maxWidth: '320px' }).setLngLat(e.lngLat).setDOMContent(body).addTo(map)
+}
+
 export default function MapView({
   ghana,
   basemap,
@@ -110,6 +151,7 @@ export default function MapView({
   aoi,
   onAoiChange,
   focus,
+  weights,
 }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
@@ -118,6 +160,7 @@ export default function MapView({
   const pointsRef = useRef([])
   const cursorRef = useRef(null)
   const onAoiChangeRef = useRef(onAoiChange)
+  const popupLayersRef = useRef({}) // map layer id -> fields to show when a feature is clicked
 
   const [ready, setReady] = useState(false)
   const [drawMode, setDrawModeState] = useState('none')
@@ -290,7 +333,10 @@ export default function MapView({
 
     map.on('click', (e) => {
       const mode = drawModeRef.current
-      if (mode === 'none') return
+      if (mode === 'none') {
+        showFeaturePopup(map, e, popupLayersRef.current)
+        return
+      }
       const p = [e.lngLat.lng, e.lngLat.lat]
       if (mode === 'polygon') {
         pointsRef.current.push(p)
@@ -394,7 +440,12 @@ export default function MapView({
       if (!datasetLayerIds.current[ds.id]) {
         if (!state.visible) continue // add lazily, on first use
         try {
-          datasetLayerIds.current[ds.id] = addDatasetLayers(map, ds)
+          datasetLayerIds.current[ds.id] = addDatasetLayers(map, ds, weights)
+          if (ds.layerSpec.popupFields) {
+            for (const id of datasetLayerIds.current[ds.id]) {
+              if (id.endsWith('-fill') || id.endsWith('-pt')) popupLayersRef.current[id] = ds.layerSpec.popupFields
+            }
+          }
         } catch (err) {
           console.error(`Could not add layer ${ds.id}`, err)
           datasetLayerIds.current[ds.id] = []
@@ -403,6 +454,21 @@ export default function MapView({
       applyLayerState(map, datasetLayerIds.current[ds.id], state.visible, state.opacity)
     }
   }, [ready, layerState, catalogue])
+
+  // Redraw layers that depend on the criterion weights (the Ghana-wide prospectivity map)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!ready || !map) return undefined
+    const timer = setTimeout(() => {
+      for (const ds of catalogue) {
+        const tiles = ds.layerSpec?.tiles
+        if (!tiles || !tiles.some((t) => t.includes('{weights}'))) continue
+        const src = map.getSource(`ds-${ds.id}`)
+        if (src && src.setTiles) src.setTiles(tileUrls(ds.layerSpec, weights))
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [ready, weights, catalogue])
 
   useEffect(() => {
     const map = mapRef.current

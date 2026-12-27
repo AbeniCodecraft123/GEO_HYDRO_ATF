@@ -74,6 +74,35 @@ export default function LayerPanel({
                     {ds.status === 'synthetic' ? ', synthetic test data' : ''}
                   </span>
                 </div>
+                {state.visible && ds.layerSpec?.colorBy && (
+                  <div className="legend">
+                    <ul>
+                      {Object.entries(ds.layerSpec.colorBy.colors).map(([value, color]) => (
+                        <li key={value}>
+                          <span className="legend-chip" style={{ background: color }} aria-hidden="true" />
+                          {value.charAt(0).toUpperCase() + value.slice(1)}
+                        </li>
+                      ))}
+                    </ul>
+                    {ds.layerSpec.popupFields && <p className="fine">Click a unit on the map to see its details.</p>}
+                    {ds.layerSpec.note && <p className="fine legend-note">{ds.layerSpec.note}</p>}
+                  </div>
+                )}
+                {state.visible && ds.layerSpec?.ramp && (
+                  <div className="legend">
+                    <div
+                      className="ramp"
+                      style={{ background: `linear-gradient(90deg, ${ds.layerSpec.ramp.colors.join(', ')})` }}
+                      role="img"
+                      aria-label={`Colour scale from ${ds.layerSpec.ramp.low} to ${ds.layerSpec.ramp.high}`}
+                    />
+                    <div className="ramp-labels">
+                      <span>{ds.layerSpec.ramp.low}</span>
+                      <span>{ds.layerSpec.ramp.high}</span>
+                    </div>
+                    {ds.layerSpec.help && <p className="fine">{ds.layerSpec.help}</p>}
+                  </div>
+                )}
                 {state.visible && (
                   <label className="slider-row">
                     <span className="sr-only">Strength of {ds.name}</span>

@@ -1,0 +1,18 @@
+code,era_series,geo_type,lithology,confidence,reason
+1,Recent,"Unconsolidated Sand, Clay and Gravel",sediment,high,Young unconsolidated cover
+2,Tertially,"Red Continental Deposits mainly Limonitic Sand, Sandy Clay and Gravel",sediment,high,Continental sediments
+3,Eocene & Cretaceous,"Marine Series of Shales, Sandstones, Limestone, Glauconitic Sandstone, Oil Sand.",sediment,high,Marine sedimentary basin rocks
+4,Sekondian (?Devonian),"Sandstone, Grit, Conglomerate, Shale & Mudstones, Nodules of Limestone & Siderite",sediment,high,Sedimentary
+5,Accraian (Mid-Devonian),"Sandstone, Grit & Shale",sediment,high,Sedimentary
+6,Upper Voltaian,Mainly Sandstone,sediment,high,Voltaian basin sandstone
+7,Obosum & Oti Beds,"Mainly Shale & Mudstone Beds, Mainly Sandy & Pebbly Beds",sediment,high,Voltaian basin sediments
+8,Basal Sandstone,Mainly Sandstone,sediment,high,Sandstone
+9,Buem Volcanics,"Basaltic. Andesitic & Trachytic Lava, Agglomerate, Tuff & Jasper",mafic,review,Mixed basaltic to trachytic volcanics; only partly mafic. Geoscientist to confirm.
+10,Buem,Calcareous,sediment,high,Calcareous sediments
+11,Togo Series,"Quartzite, Sandstone, Shale, Phyllite, Schist & Silicified Limestone",metasediment,high,Low-grade metasediments
+12,Tarkwaian,"Quartzite, Phyllite, Grit, Conglomerate & Schist, including basic intrusive",metasediment,review,Mostly metasediment but includes basic intrusives. Geoscientist to confirm.
+13,Birimian Volcanics,"Metamorphosed Lava & Pyroclastic Rock & Hypabyssal Basic Intrusive, Phyllite & Greywacke.",mafic,review,Birimian greenstone-belt volcanics and basic intrusives (the key unit for this project) but mixed with phyllite and greywacke. No ultramafic bodies are separated at this map scale. Geoscientist to confirm.
+14,Birimian Sediments,"Phyllite, Schist, Tuff & Greywacke",metasediment,high,Birimian metasediments
+15,Dahomeyan,"Acidic, Ortho & Paragnesis & Schist &Migmatite, many of which are rich in Garnet, Hornblende & Biotite.",granitoid,review,Acidic gneiss and migmatite are felsic. There is no separate felsic-gneiss class. Geoscientist to confirm.
+16,Dahomeyan,"Basic, Ortho & Paragnesis & Schist &Migmatite, many of which are rich in Garnet, Hornblende & Biotite.",mafic,review,Basic gneiss. Geoscientist to confirm.
+17,Dahomeyan,Granitoid Undifferentiated,granitoid,review,Labelled Dahomeyan but described as undifferentiated granitoid (66 polygons across the country). Geoscientist to confirm which granitoids these are and whether they are radiogenic.

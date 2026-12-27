@@ -136,11 +136,20 @@ export default function App() {
             </a>
           ))}
         </nav>
-        {/*<p className={`backend ${backendUp ? 'is-up' : 'is-down'}`} title="Status of the GeoHydro GH backend">
+        <p className={`backend ${backendUp ? 'is-up' : 'is-down'}`} title="Status of the GeoHydro GH backend">
           <span className="dot" aria-hidden="true" />
           {backendUp ? 'Backend connected' : 'Backend not connected'}
-        </p>*/}
+        </p>
       </header>
+
+      <p className="safety" role="note">
+        Preliminary screening tool. A class on this map is not evidence that hydrogen is present or recoverable.
+      </p>
+      {syntheticVisible && (
+        <p className="synthetic-note" role="alert">
+          Synthetic test data is switched on. It is not Ghana measurements and must not be shown as such.
+        </p>
+      )}
 
       {page === 'explorer' && (
         <div className="explorer" data-mobile={mobileView}>
@@ -167,6 +176,7 @@ export default function App() {
               aoi={aoi}
               onAoiChange={setAoi}
               focus={focus}
+              weights={weights}
             />
           </main>
 

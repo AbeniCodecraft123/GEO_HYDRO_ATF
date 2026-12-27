@@ -207,6 +207,50 @@ class Scorer:
 
     # ---- derived layers --------------------------------------------------------------------------
 
+    def prospectivity_grid(self, weights: dict[str, float]) -> np.ndarray:
+        """Relative screening position (0 to 1) of every cell in Ghana, or NaN where there is not enough data.
+
+        This is exactly what /assess would say for a one-cell area, so the map and the assessment panel agree:
+        each cell is scored on the criteria that have data at that cell, needs at least MIN_COVERAGE of the total
+        weight behind it, and is ranked against every cell that has data for the same criteria.
+        """
+        w = {c: max(float(weights.get(c, 0) or 0), 0.0) for c in CRITERIA}
+        key = tuple(round(w[c], 4) for c in CRITERIA)
+        cache = self.__dict__.setdefault("_grid_cache", {})
+        if key in cache:
+            return cache[key]
+
+        out = np.full(grid.SHAPE, np.nan, dtype="float32")
+        total = sum(w.values())
+        ids = [c for c in CRITERIA if c in self.criteria]
+        if total > 0 and ids:
+            ghana = grid.ghana_mask()
+            valid = {c: np.isfinite(self.criteria[c].array) for c in ids}
+            bits = np.zeros(grid.SHAPE, dtype="int32")
+            for i, c in enumerate(ids):
+                bits |= ((valid[c] & ghana).astype("int32") << i)
+            for pattern in np.unique(bits[bits > 0]):
+                members = [ids[i] for i in range(len(ids)) if (int(pattern) >> i) & 1]
+                wc = np.array([w[c] for c in members], dtype="float64")
+                if wc.sum() <= 0 or wc.sum() / total < config.MIN_COVERAGE:
+                    continue
+                population = ghana.copy()
+                for c in members:
+                    population &= valid[c]
+                stack = np.stack([np.nan_to_num(self.criteria[c].array) for c in members])
+                score = np.tensordot(wc / wc.sum(), stack, axes=1)
+                ranked = np.sort(score[population])
+                cells = bits == pattern
+                out[cells] = np.searchsorted(ranked, score[cells], side="left") / len(ranked)
+
+        if len(cache) > 32:
+            cache.clear()
+        cache[key] = out
+        return out
+
+    def has_criteria(self) -> bool:
+        return bool(self.criteria)
+
     def coverage_count(self) -> np.ndarray | None:
         """Number of criteria with data in each cell. Used for the 'Data coverage' map layer."""
         if not self.criteria:
